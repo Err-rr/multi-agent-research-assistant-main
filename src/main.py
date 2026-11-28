@@ -1,6 +1,6 @@
 """FastAPI service exposing the multi-agent Research Assistant.
 
-`POST /ask {question}` -> `{answer, route, review_verdict, metrics}`. It wraps the
+`POST /ask {question}` -> `{answer, route, review_verdict, verified, metrics}`. It wraps the
 same `root_agent` the CLI runs. Deploy target: Docker -> Cloud Run, where Vertex /
 Gemini auth comes from the service's GCP identity (ADC), not a checked-in key.
 
@@ -58,6 +58,7 @@ class AskResponse(BaseModel):
     answer: str | None
     route: str | None
     review_verdict: str | None
+    verified: bool  # False = the Reviewer never passed this answer
     metrics: dict
 
 
