@@ -48,6 +48,11 @@ def render_assistant(msg: dict) -> None:
     route = msg.get("route")
     if route:
         st.markdown(f"**Route chosen:** `{route}`")
+    if msg.get("verified") is False:
+        st.warning(
+            "Unverified answer: the Reviewer could not confirm every claim against "
+            "the retrieved sources. Check the citations before relying on it."
+        )
     st.markdown(msg.get("content") or "_(no answer produced)_")
     with st.expander("Reviewer verdict + run metrics"):
         st.write(msg.get("verdict"))
@@ -123,6 +128,7 @@ if prompt and prompt.strip():
                     "content": data.get("answer"),
                     "route": data.get("route"),
                     "verdict": data.get("review_verdict"),
+                    "verified": data.get("verified"),
                     "metrics": data.get("metrics") or {},
                 }
         render_assistant(msg)
