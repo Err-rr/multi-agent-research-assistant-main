@@ -17,7 +17,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from src.agents import root_agent
-from src.config import DRAFT_ANSWER, QUERY_TYPE, REVIEW_VERDICT
+from src.config import DRAFT_ANSWER, QUERY_TYPE, REVIEW_VERDICT, verdict_passed
 from src.observability import ObservabilityPlugin, setup_phoenix
 
 load_dotenv()
@@ -75,6 +75,8 @@ async def ask(question: str) -> dict:
     print(f"  route ({QUERY_TYPE}): {state.get(QUERY_TYPE)!r}")
     print(f"  {REVIEW_VERDICT}: {state.get(REVIEW_VERDICT)!r}")
     print("\n=== ANSWER ===")
+    if not verdict_passed(state.get(REVIEW_VERDICT)):
+        print("WARNING: unverified answer (the Reviewer never passed it)\n")
     print(state.get(DRAFT_ANSWER, "(no answer produced)"))
     print("\n--- observability ---")
     print(obs.summary())
