@@ -18,3 +18,8 @@ QUERY_TYPE = "query_type"                 # Orchestrator route: CORPUS | WEB | B
 DRAFT_ANSWER = "draft_answer"             # Researcher's cited draft
 REVIEW_VERDICT = "review_verdict"         # Reviewer's PASS/FAIL + reasons
 RETRIEVED_CONTEXT = "retrieved_context"   # raw evidence the tools stash for QA
+
+
+def verdict_passed(verdict: object) -> bool:
+    """True when the Reviewer's verdict starts with PASS (the loop's exit rule)."""
+    return str(verdict or "").lstrip().upper().startswith("PASS")
