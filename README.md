@@ -137,7 +137,9 @@ uv run python -m src.cli "What is scaled dot-product attention?"
 
 # API — FastAPI service
 uv run python -m uvicorn src.main:app --port 8080
-#   POST /ask   {"question": "..."}     →  {answer, route, review_verdict, metrics}
+#   POST /ask   {"question": "..."}     →  {answer, route, review_verdict, verified, metrics}
+#   verified=false means the Reviewer never passed the answer within the
+#   revision limit; the UI and CLI show it with an "unverified" warning.
 #   GET  /health
 
 # Demo UI — thin Streamlit chat client over the API (deployed separately, see Deployment)
