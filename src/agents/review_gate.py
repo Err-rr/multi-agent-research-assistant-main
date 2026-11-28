@@ -14,15 +14,14 @@ from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events import Event, EventActions
 from google.genai import types
 
-from src.config import REVIEW_VERDICT
+from src.config import REVIEW_VERDICT, verdict_passed
 
 
 class ReviewGate(BaseAgent):
     async def _run_async_impl(
         self, ctx: InvocationContext
     ) -> AsyncGenerator[Event, None]:
-        verdict = str(ctx.session.state.get(REVIEW_VERDICT, "")).lstrip()
-        passed = verdict.upper().startswith("PASS")
+        passed = verdict_passed(ctx.session.state.get(REVIEW_VERDICT))
         note = "verdict=PASS -> exit loop" if passed else "verdict=FAIL -> revise"
         yield Event(
             author=self.name,
