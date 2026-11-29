@@ -85,4 +85,11 @@ def health() -> dict:
 @app.post("/ask", response_model=AskResponse, dependencies=[Depends(guard)])
 async def ask(req: AskRequest) -> dict:
     """Answer a research question end-to-end through the agent pipeline."""
-    return await run_query(req.question)
+    try:
+        return await run_query(req.question)
+    except Exception:
+        # e.g. Gemini/Vertex unreachable. Log the details; return a clean 503.
+        log.exception("/ask pipeline failed")
+        raise HTTPException(
+            status_code=503, detail="The research pipeline failed, please try again shortly"
+        )
