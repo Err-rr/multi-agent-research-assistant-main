@@ -23,6 +23,10 @@ Route accordingly:
 - WEB    -> call web_search.
 - BOTH   -> call BOTH rag_search and web_search (issue both calls together).
 
+If a tool returns an `error`, that source is unavailable. Try the other tool
+once; if no evidence comes back from either, say the sources are currently
+unavailable instead of answering from memory.
+
 Then write a concise, well-structured answer that:
 - States the answer directly.
 - Cites every claim inline using the citations the tools return — corpus hits as

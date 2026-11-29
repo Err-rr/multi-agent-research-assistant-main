@@ -9,12 +9,15 @@ giving the Reviewer the actual evidence to check groundedness against — not ju
 the draft's word for it. `tool_context: ToolContext` is auto-injected by ADK and
 hidden from the LLM's view of the tool.
 """
+import logging
+
 from google.adk.tools import ToolContext
 
 from src.config import RETRIEVED_CONTEXT
 from src.rag.retriever import citation, retrieve
 
 K = 5  # top-k passages per search
+log = logging.getLogger(__name__)
 
 
 def rag_search(query: str, tool_context: ToolContext) -> dict:
@@ -29,9 +32,16 @@ def rag_search(query: str, tool_context: ToolContext) -> dict:
 
     Returns:
         A dict with `source` = "corpus" and `results`, a list of
-        {citation, text, score} ordered most-relevant first.
+        {citation, text, score} ordered most-relevant first. If the corpus is
+        unavailable, `results` is empty and `error` explains why.
     """
-    hits = retrieve(query, k=K)
+    try:
+        hits = retrieve(query, k=K)
+    except Exception:
+        # Missing faiss_index/, embedding API down, etc. Return an error result
+        # so the agent can fall back instead of the request failing with a 500.
+        log.exception("rag_search failed")
+        return {"source": "corpus", "error": "Corpus search is unavailable.", "results": []}
     results = [
         {
             "citation": citation(h),

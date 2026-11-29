@@ -12,6 +12,7 @@ Cost guards on /ask (each call spends Gemini + Tavily credit):
   - Question length capped at MAX_QUESTION_CHARS.
   - RATE_LIMIT_PER_MIN: max /ask calls per minute per instance (all callers).
 """
+import logging
 import os
 import secrets
 import time
@@ -21,6 +22,19 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from src.pipeline import run_query
+from src.rag.retriever import INDEX_DIR
+
+log = logging.getLogger(__name__)
+
+# Startup check: without the index, corpus questions can only say "unavailable".
+_missing = [f for f in ("corpus.faiss", "chunks.json") if not (INDEX_DIR / f).exists()]
+if _missing:
+    log.warning(
+        "FAISS index incomplete (missing %s in %s); corpus search will be unavailable. "
+        "Build it with: python -m src.rag.embedder",
+        ", ".join(_missing),
+        INDEX_DIR,
+    )
 
 API_KEY = os.getenv("API_KEY", "")
 MAX_QUESTION_CHARS = 1000
@@ -71,4 +85,11 @@ def health() -> dict:
 @app.post("/ask", response_model=AskResponse, dependencies=[Depends(guard)])
 async def ask(req: AskRequest) -> dict:
     """Answer a research question end-to-end through the agent pipeline."""
-    return await run_query(req.question)
+    try:
+        return await run_query(req.question)
+    except Exception:
+        # e.g. Gemini/Vertex unreachable. Log the details; return a clean 503.
+        log.exception("/ask pipeline failed")
+        raise HTTPException(
+            status_code=503, detail="The research pipeline failed, please try again shortly"
+        )

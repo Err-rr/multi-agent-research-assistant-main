@@ -5,6 +5,7 @@ Complements the static paper corpus with current / post-publication information
 appends its results to session state `retrieved_context` so the Reviewer checks
 web-sourced claims against the actual snippets too.
 """
+import logging
 import os
 
 from google.adk.tools import ToolContext
@@ -14,13 +15,17 @@ from src.config import RETRIEVED_CONTEXT
 
 MAX_RESULTS = 5
 _client: TavilyClient | None = None
+log = logging.getLogger(__name__)
 
 
 def _get_client() -> TavilyClient:
     """Lazily build one Tavily client (key read at call time, after .env loads)."""
     global _client
     if _client is None:
-        _client = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
+        key = os.getenv("TAVILY_API_KEY")
+        if not key:
+            raise RuntimeError("TAVILY_API_KEY is not set")
+        _client = TavilyClient(api_key=key)
     return _client
 
 
@@ -36,14 +41,21 @@ def web_search(query: str, tool_context: ToolContext) -> dict:
 
     Returns:
         A dict with `source` = "web", `answer` (Tavily's short synthesis), and
-        `results`, a list of {title, url, content} snippets.
+        `results`, a list of {title, url, content} snippets. If web search is
+        unavailable, `results` is empty and `error` explains why.
     """
-    resp = _get_client().search(
-        query,
-        search_depth="advanced",
-        max_results=MAX_RESULTS,
-        include_answer=True,
-    )
+    try:
+        resp = _get_client().search(
+            query,
+            search_depth="advanced",
+            max_results=MAX_RESULTS,
+            include_answer=True,
+        )
+    except Exception:
+        # Missing key, Tavily down, quota hit, etc. Return an error result so
+        # the agent can fall back instead of the request failing with a 500.
+        log.exception("web_search failed")
+        return {"source": "web", "error": "Web search is unavailable.", "results": []}
     results = [
         {"title": r.get("title"), "url": r.get("url"), "content": r.get("content")}
         for r in resp.get("results", [])
