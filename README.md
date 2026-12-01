@@ -259,13 +259,21 @@ done
 # API — deploy to Cloud Run (built in-cloud via Cloud Build)
 gcloud run deploy research-assistant --source . --region us-central1 \
   --allow-unauthenticated --memory 1Gi \
-  --set-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=<id>,GOOGLE_CLOUD_LOCATION=us-central1,TAVILY_API_KEY=<key>,API_KEY=<shared-secret>
+  --set-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=<id>,GOOGLE_CLOUD_LOCATION=us-central1 \
+  --set-secrets TAVILY_API_KEY=tavily-api-key:latest,API_KEY=api-key:latest
 
 # Demo UI — separate lean service that points at the API
 gcloud run deploy research-assistant-ui --source ui --region us-central1 \
   --allow-unauthenticated --memory 512Mi \
-  --set-env-vars API_URL=https://research-assistant-969189630215.us-central1.run.app,API_KEY=<shared-secret>
+  --set-env-vars API_URL=https://research-assistant-969189630215.us-central1.run.app \
+  --set-secrets API_KEY=api-key:latest
 ```
+
+`--set-secrets` still exposes each secret to the app as a normal env var, so no code
+changes are needed. If a service was previously deployed with these keys as plain env
+vars, Cloud Run will refuse to switch the same name to a secret; remove the old ones
+first with `--remove-env-vars TAVILY_API_KEY,API_KEY` (API) and
+`--remove-env-vars API_KEY` (UI), then redeploy as above.
 
 **Cost guards on `/ask`:** when `API_KEY` is set, callers must send a matching
 `X-API-Key` header (the UI does this), so the API can't be called directly to spend
