@@ -6,6 +6,15 @@ Each entry: what was decided, why, trade-offs, and fallback if it goes wrong.
 
 ---
 
+## 2026-12-01 — API keys move to Secret Manager
+
+- **Decision:** `TAVILY_API_KEY` and `API_KEY` are stored in Secret Manager (`tavily-api-key`, `api-key`) and injected with `gcloud run deploy --set-secrets`, replacing plain `--set-env-vars`. This supersedes the "supplied as deploy env vars" note in the Phase 5 entry. `GOOGLE_*` stay plain env vars (config, not secrets).
+- **Why:** Plain env vars are readable by anyone who can view the Cloud Run service config. Secrets get IAM-scoped access, versioning, and rotation without editing deploy commands.
+- **Trade-offs:** One-time setup (enable the API, create the secrets, grant `roles/secretmanager.secretAccessor` to the runtime service account). No code change: Cloud Run still exposes the secrets as env vars.
+- **Fallback:** If Secret Manager access breaks, redeploy with `--set-env-vars` temporarily and fix the IAM binding.
+
+---
+
 ## 2026-06-14 — Phase 6 (part 1): Ragas eval + Phoenix observability (portfolio upgrade)
 
 - **Decision:** Add **Ragas** (RAG eval) and **Arize Phoenix** (OpenTelemetry trace UI) on top of — not replacing — the existing custom `ObservabilityPlugin` and the originally-planned hand-rolled eval. This **reverses two earlier calls**: design.md §"Eval" rejected Ragas as "overkill," and the project guidelines say "Do NOT use LangChain."
