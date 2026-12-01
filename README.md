@@ -235,17 +235,45 @@ uses [.gcloudignore](.gcloudignore) so the gitignored index still uploads. The U
 a separate, lean image ([ui/Dockerfile](ui/Dockerfile)) that holds no credentials —
 it only POSTs to the API via its `API_URL` env var.
 
+Secrets (`TAVILY_API_KEY`, `API_KEY`) live in **Secret Manager**, not in plain env
+vars, so they aren't visible in the Cloud Run service config. One-time setup:
+
+```bash
+gcloud services enable secretmanager.googleapis.com
+printf '%s' '<YOUR_TAVILY_KEY>' | gcloud secrets create tavily-api-key --data-file=-
+printf '%s' '<shared-secret>'   | gcloud secrets create api-key --data-file=-
+
+# Let the Cloud Run runtime service account read them
+# (default: <PROJECT_NUMBER>-compute@developer.gserviceaccount.com)
+for s in tavily-api-key api-key; do
+  gcloud secrets add-iam-policy-binding "$s" \
+    --member="serviceAccount:<RUNTIME_SERVICE_ACCOUNT>" \
+    --role=roles/secretmanager.secretAccessor
+done
+
+# To rotate later: add a new version, then redeploy (or deploy with :latest, as below)
+# printf '%s' '<new-value>' | gcloud secrets versions add tavily-api-key --data-file=-
+```
+
 ```bash
 # API — deploy to Cloud Run (built in-cloud via Cloud Build)
 gcloud run deploy research-assistant --source . --region us-central1 \
   --allow-unauthenticated --memory 1Gi \
-  --set-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=<id>,GOOGLE_CLOUD_LOCATION=us-central1,TAVILY_API_KEY=<key>,API_KEY=<shared-secret>
+  --set-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=<id>,GOOGLE_CLOUD_LOCATION=us-central1 \
+  --set-secrets TAVILY_API_KEY=tavily-api-key:latest,API_KEY=api-key:latest
 
 # Demo UI — separate lean service that points at the API
 gcloud run deploy research-assistant-ui --source ui --region us-central1 \
   --allow-unauthenticated --memory 512Mi \
-  --set-env-vars API_URL=https://research-assistant-969189630215.us-central1.run.app,API_KEY=<shared-secret>
+  --set-env-vars API_URL=https://research-assistant-969189630215.us-central1.run.app \
+  --set-secrets API_KEY=api-key:latest
 ```
+
+`--set-secrets` still exposes each secret to the app as a normal env var, so no code
+changes are needed. If a service was previously deployed with these keys as plain env
+vars, Cloud Run will refuse to switch the same name to a secret; remove the old ones
+first with `--remove-env-vars TAVILY_API_KEY,API_KEY` (API) and
+`--remove-env-vars API_KEY` (UI), then redeploy as above.
 
 **Cost guards on `/ask`:** when `API_KEY` is set, callers must send a matching
 `X-API-Key` header (the UI does this), so the API can't be called directly to spend
