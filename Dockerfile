@@ -21,7 +21,8 @@ COPY src/ ./src/
 COPY faiss_index/ ./faiss_index/
 
 # Cloud Run routes traffic to $PORT (default 8080). Vertex/Gemini auth comes from
-# the service's GCP identity (ADC) — set GOOGLE_* + TAVILY_API_KEY as deploy env vars.
+# the service's GCP identity (ADC). GOOGLE_* are deploy env vars; TAVILY_API_KEY and
+# API_KEY come from Secret Manager via --set-secrets (see README).
 ENV PORT=8080
 EXPOSE 8080
 CMD ["sh", "-c", "uv run --no-sync python -m uvicorn src.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
