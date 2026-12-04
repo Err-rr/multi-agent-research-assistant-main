@@ -9,8 +9,6 @@ with full observability and an automated evaluation harness.
 Built as the capstone for the Synapse "Master Agentic AI" certification and as an
 AI-engineering portfolio project.
 
-**Live demo (chatbot):** https://research-assistant-ui-969189630215.us-central1.run.app — a Streamlit chat UI over the API. Backend API: https://research-assistant-969189630215.us-central1.run.app (`GET /health`, `POST /ask {"question": "..."}`).
-
 ---
 
 ## Highlights
