@@ -6,6 +6,15 @@ Each entry: what was decided, why, trade-offs, and fallback if it goes wrong.
 
 ---
 
+## 2026-12-04 — Tools are async and run blocking I/O in a thread
+
+- **Decision:** `rag_search` and `web_search` are `async` and wrap their blocking calls (Vertex embedding in `retrieve()`, the Tavily client) in `asyncio.to_thread`.
+- **Why:** ADK 2.2.0 calls sync function tools directly on the event loop unless `RunConfig.tool_thread_pool_config` is set (documented for live mode). Each search blocked every other `/ask` request on the instance for its full duration. As a bonus, the two tool calls on a BOTH route now overlap instead of running back to back.
+- **Trade-offs:** Uses the default thread pool. Fine at this scale (Cloud Run concurrency and the per-instance rate limit keep it small).
+- **Fallback:** Switch to async clients (`AsyncTavilyClient`, `client.aio.models.embed_content`) if thread use becomes a problem.
+
+---
+
 ## 2026-12-01 — API keys move to Secret Manager
 
 - **Decision:** `TAVILY_API_KEY` and `API_KEY` are stored in Secret Manager (`tavily-api-key`, `api-key`) and injected with `gcloud run deploy --set-secrets`, replacing plain `--set-env-vars`. This supersedes the "supplied as deploy env vars" note in the Phase 5 entry. `GOOGLE_*` stay plain env vars (config, not secrets).
