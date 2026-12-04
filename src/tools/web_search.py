@@ -5,6 +5,7 @@ Complements the static paper corpus with current / post-publication information
 appends its results to session state `retrieved_context` so the Reviewer checks
 web-sourced claims against the actual snippets too.
 """
+import asyncio
 import logging
 import os
 
@@ -29,7 +30,7 @@ def _get_client() -> TavilyClient:
     return _client
 
 
-def web_search(query: str, tool_context: ToolContext) -> dict:
+async def web_search(query: str, tool_context: ToolContext) -> dict:
     """Search the live web for current or recent information.
 
     Use this for the latest developments, recent releases, news, or anything that
@@ -45,7 +46,10 @@ def web_search(query: str, tool_context: ToolContext) -> dict:
         unavailable, `results` is empty and `error` explains why.
     """
     try:
-        resp = _get_client().search(
+        # The Tavily client is blocking; ADK runs tools on the event loop, so
+        # run the search in a thread to keep other requests responsive.
+        resp = await asyncio.to_thread(
+            _get_client().search,
             query,
             search_depth="advanced",
             max_results=MAX_RESULTS,
