@@ -9,6 +9,7 @@ giving the Reviewer the actual evidence to check groundedness against — not ju
 the draft's word for it. `tool_context: ToolContext` is auto-injected by ADK and
 hidden from the LLM's view of the tool.
 """
+import asyncio
 import logging
 
 from google.adk.tools import ToolContext
@@ -20,7 +21,7 @@ K = 5  # top-k passages per search
 log = logging.getLogger(__name__)
 
 
-def rag_search(query: str, tool_context: ToolContext) -> dict:
+async def rag_search(query: str, tool_context: ToolContext) -> dict:
     """Search the local corpus of AI/ML research papers for relevant passages.
 
     Use this for established concepts, methods, and results from the literature
@@ -36,7 +37,9 @@ def rag_search(query: str, tool_context: ToolContext) -> dict:
         unavailable, `results` is empty and `error` explains why.
     """
     try:
-        hits = retrieve(query, k=K)
+        # retrieve() makes a blocking Vertex call; ADK runs tools on the event
+        # loop, so run it in a thread to keep other requests responsive.
+        hits = await asyncio.to_thread(retrieve, query, k=K)
     except Exception:
         # Missing faiss_index/, embedding API down, etc. Return an error result
         # so the agent can fall back instead of the request failing with a 500.
