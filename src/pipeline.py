@@ -25,9 +25,41 @@ load_dotenv()
 APP_NAME = "research-assistant"
 USER_ID = "api"
 
+# Follow-up context: the client sends recent turns with each question (the API is
+# stateless, so this works across Cloud Run instances). Capped to bound token cost.
+MAX_HISTORY_TURNS = 3
+MAX_HISTORY_ANSWER_CHARS = 1500
 
-async def run_query(question: str, session_id: str = "api") -> dict:
-    """Answer one question end-to-end and return a structured result."""
+
+def build_prompt(question: str, history: list[dict] | None = None) -> str:
+    """Prefix the question with recent turns so follow-ups like "explain more" work.
+
+    With no history, the question is returned unchanged.
+    """
+    turns = [t for t in (history or []) if t.get("question") and t.get("answer")]
+    turns = turns[-MAX_HISTORY_TURNS:]
+    if not turns:
+        return question
+    lines = [
+        "Earlier in this conversation (context only, to resolve follow-ups such as "
+        '"it" or "explain more"; earlier answers are NOT evidence and must not be cited):'
+    ]
+    for t in turns:
+        answer = t["answer"]
+        if len(answer) > MAX_HISTORY_ANSWER_CHARS:
+            answer = answer[:MAX_HISTORY_ANSWER_CHARS] + " [...]"
+        lines += [f"Q: {t['question']}", f"A: {answer}", ""]
+    lines.append(f"Current question: {question}")
+    return "\n".join(lines)
+
+
+async def run_query(
+    question: str, session_id: str = "api", history: list[dict] | None = None
+) -> dict:
+    """Answer one question end-to-end and return a structured result.
+
+    `history` is an optional list of earlier {question, answer} turns, oldest first.
+    """
     session_service = InMemorySessionService()
     await session_service.create_session(
         app_name=APP_NAME, user_id=USER_ID, session_id=session_id
@@ -40,7 +72,9 @@ async def run_query(question: str, session_id: str = "api") -> dict:
         plugins=[obs],
     )
 
-    message = types.Content(role="user", parts=[types.Part(text=question)])
+    message = types.Content(
+        role="user", parts=[types.Part(text=build_prompt(question, history))]
+    )
     async for _ in runner.run_async(
         user_id=USER_ID, session_id=session_id, new_message=message
     ):
