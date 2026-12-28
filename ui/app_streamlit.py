@@ -17,6 +17,7 @@ import streamlit as st
 API_URL = os.getenv("API_URL", "http://localhost:8080").rstrip("/")
 API_KEY = os.getenv("API_KEY", "")  # must match the API's API_KEY; sent as X-API-Key
 REQUEST_TIMEOUT_S = 240  # matches the API's worst-case multi-agent latency (incl. cold start)
+HISTORY_TURNS = 3  # earlier turns sent with each question so follow-ups keep context
 
 st.set_page_config(page_title="Research Assistant")
 st.title("Multi-Agent Research Assistant")
@@ -59,6 +60,20 @@ def render_assistant(msg: dict) -> None:
         st.json(msg.get("metrics") or {})
 
 
+def recent_history(messages: list[dict], max_turns: int = HISTORY_TURNS) -> list[dict]:
+    """Earlier completed turns as [{question, answer}], oldest first, skipping errors."""
+    turns = []
+    for user, reply in zip(messages, messages[1:]):
+        if (
+            user["role"] == "user"
+            and reply["role"] == "assistant"
+            and not reply.get("error")
+            and reply.get("content")
+        ):
+            turns.append({"question": user["content"], "answer": reply["content"]})
+    return turns[-max_turns:]
+
+
 # --- conversation history -------------------------------------------------
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -74,6 +89,7 @@ for past in st.session_state.messages:
 # --- new turn -------------------------------------------------------------
 prompt = st.chat_input("Ask a research question…")
 if prompt and prompt.strip():
+    history = recent_history(st.session_state.messages)
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
@@ -83,7 +99,7 @@ if prompt and prompt.strip():
             try:
                 resp = requests.post(
                     f"{API_URL}/ask",
-                    json={"question": prompt},
+                    json={"question": prompt, "history": history},
                     headers={"X-API-Key": API_KEY} if API_KEY else {},
                     timeout=REQUEST_TIMEOUT_S,
                 )
