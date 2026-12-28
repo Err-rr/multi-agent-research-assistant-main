@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # Same Python as the production image (Dockerfile: python:3.13-slim).
+      - name: Install dependencies
+        run: uv sync --frozen --group dev --python 3.13
+
+      - name: Lint
+        run: uv run --no-sync ruff check .
+
+      # Unit tests mock the LLM, Vertex and Tavily: no secrets or GCP access needed.
+      - name: Test
+        run: uv run --no-sync pytest -q
