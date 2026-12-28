@@ -15,9 +15,15 @@ ANSWER = {
 }
 
 
+calls = []  # what /ask passed to the (mocked) pipeline
+
+
 @pytest.fixture
 def client(monkeypatch):
-    async def fake_run_query(question):
+    calls.clear()
+
+    async def fake_run_query(question, history=None):
+        calls.append({"question": question, "history": history})
         return {**ANSWER, "question": question}
 
     monkeypatch.setattr(main, "run_query", fake_run_query)
@@ -42,7 +48,7 @@ def test_ask_returns_answer_without_internal_fields(client):
 
 
 def test_unverified_answer_is_flagged(client, monkeypatch):
-    async def failing_review(question):
+    async def failing_review(question, history=None):
         return {**ANSWER, "review_verdict": "FAIL: claim 2 ungrounded", "verified": False}
 
     monkeypatch.setattr(main, "run_query", failing_review)
@@ -79,10 +85,40 @@ def test_rate_limit(client, monkeypatch):
 
 
 def test_pipeline_failure_returns_503(client, monkeypatch):
-    async def boom(question):
+    async def boom(question, history=None):
         raise RuntimeError("Vertex unreachable")
 
     monkeypatch.setattr(main, "run_query", boom)
     r = client.post("/ask", json={"question": "q"})
     assert r.status_code == 503
     assert "Vertex" not in r.text  # internal error details are not leaked
+
+
+def test_history_defaults_to_empty(client):
+    client.post("/ask", json={"question": "What is LoRA?"})
+    assert calls == [{"question": "What is LoRA?", "history": []}]
+
+
+def test_history_is_passed_to_the_pipeline(client):
+    history = [{"question": "What is LoRA?", "answer": "Low-rank adapters."}]
+    r = client.post("/ask", json={"question": "Explain more", "history": history})
+    assert r.status_code == 200
+    assert calls == [{"question": "Explain more", "history": history}]
+
+
+def test_too_many_history_turns_is_rejected(client):
+    history = [{"question": "q", "answer": "a"}] * (main.MAX_HISTORY_TURNS + 1)
+    assert client.post("/ask", json={"question": "q", "history": history}).status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "turn",
+    [
+        {"question": "x" * (main.MAX_QUESTION_CHARS + 1), "answer": "a"},
+        {"question": "q", "answer": "x" * (main.MAX_ANSWER_CHARS + 1)},
+        {"question": "q"},
+    ],
+)
+def test_invalid_history_turn_is_rejected(client, turn):
+    assert client.post("/ask", json={"question": "q", "history": [turn]}).status_code == 422

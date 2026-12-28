@@ -1,6 +1,6 @@
 """FastAPI service exposing the multi-agent Research Assistant.
 
-`POST /ask {question}` -> `{answer, route, review_verdict, verified, metrics}`. It wraps the
+`POST /ask {question, history?}` -> `{answer, route, review_verdict, verified, metrics}`. It wraps the
 same `root_agent` the CLI runs. Deploy target: Docker -> Cloud Run, where Vertex /
 Gemini auth comes from the service's GCP identity (ADC), not a checked-in key.
 
@@ -21,7 +21,7 @@ from collections import deque
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from src.pipeline import run_query
+from src.pipeline import MAX_HISTORY_TURNS, run_query
 from src.rag.retriever import INDEX_DIR
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ if _missing:
 
 API_KEY = os.getenv("API_KEY", "")
 MAX_QUESTION_CHARS = 1000
+MAX_ANSWER_CHARS = 20000  # per history turn; the pipeline trims further
 RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "10"))
 _recent_calls: deque[float] = deque()
 
@@ -63,8 +64,15 @@ app = FastAPI(
 )
 
 
+class Turn(BaseModel):
+    question: str = Field(max_length=MAX_QUESTION_CHARS)
+    answer: str = Field(max_length=MAX_ANSWER_CHARS)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    # Earlier turns, oldest first, so follow-ups keep their context. Optional.
+    history: list[Turn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
 
 
 class AskResponse(BaseModel):
@@ -86,7 +94,9 @@ def health() -> dict:
 async def ask(req: AskRequest) -> dict:
     """Answer a research question end-to-end through the agent pipeline."""
     try:
-        return await run_query(req.question)
+        return await run_query(
+            req.question, history=[t.model_dump() for t in req.history]
+        )
     except Exception:
         # e.g. Gemini/Vertex unreachable. Log the details; return a clean 503.
         log.exception("/ask pipeline failed")
