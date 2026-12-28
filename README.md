@@ -144,6 +144,20 @@ uv run python -m uvicorn src.main:app --port 8080
 API_URL=http://localhost:8080 uv run streamlit run ui/app_streamlit.py
 ```
 
+### Tests
+
+```bash
+uv sync --group dev
+uv run ruff check .
+uv run pytest -q
+```
+
+The unit tests mock Gemini, Vertex and Tavily, so they need no GCP credentials,
+API keys or FAISS index. They cover the review gate, chunker windowing, the
+observability metrics, the search tools and the `/ask` guards.
+[CI](.github/workflows/ci.yml) runs the same lint and tests on every push to
+`main` and on every pull request.
+
 ---
 
 ## Evaluation
@@ -291,6 +305,7 @@ src/
   pipeline.py     run_query() — shared request/response core (API + UI)
   main.py         FastAPI app
   cli.py          live-trace CLI runner
+tests/            unit tests (pytest; no LLM or network calls)
 eval/             Ragas + routing evaluation harness and dataset
 knowledge_base/   corpus manifest (PDFs downloaded via scripts/)
 Dockerfile        container image (Cloud Run / local docker build)
