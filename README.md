@@ -138,6 +138,9 @@ uv run python -m uvicorn src.main:app --port 8080
 #   POST /ask   {"question": "..."}     →  {answer, route, review_verdict, verified, metrics}
 #   verified=false means the Reviewer never passed the answer within the
 #   revision limit; the UI and CLI show it with an "unverified" warning.
+#   Optional "history": [{"question", "answer"}, ...] (up to 3 earlier turns,
+#   oldest first) gives follow-ups like "explain more" their context. The API
+#   stays stateless; the chat UI sends its last 3 turns automatically.
 #   GET  /health
 
 # Demo UI — thin Streamlit chat client over the API (deployed separately, see Deployment)
@@ -154,7 +157,8 @@ uv run pytest -q
 
 The unit tests mock Gemini, Vertex and Tavily, so they need no GCP credentials,
 API keys or FAISS index. They cover the review gate, chunker windowing, the
-observability metrics, the search tools and the `/ask` guards.
+observability metrics, the search tools, the `/ask` guards and follow-up history
+(including the Streamlit UI, via Streamlit's `AppTest`).
 [CI](.github/workflows/ci.yml) runs the same lint and tests on every push to
 `main` and on every pull request.
 
@@ -289,8 +293,9 @@ first with `--remove-env-vars TAVILY_API_KEY,API_KEY` (API) and
 
 **Cost guards on `/ask`:** when `API_KEY` is set, callers must send a matching
 `X-API-Key` header (the UI does this), so the API can't be called directly to spend
-Gemini/Tavily credit. Questions are capped at 1,000 characters, and `/ask` is limited
-to `RATE_LIMIT_PER_MIN` calls per minute per instance (default 10).
+Gemini/Tavily credit. Questions are capped at 1,000 characters, `history` at 3 turns
+(each answer trimmed to 1,500 characters before it reaches the model), and `/ask` is
+limited to `RATE_LIMIT_PER_MIN` calls per minute per instance (default 10).
 
 ---
 
